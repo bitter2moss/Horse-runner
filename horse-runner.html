@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Horse Runner — Tap to Jump</title>
+  <style>
+    :root{--bg:#f3f7fb;--ground:#6b4f2b;--horse:#8b5e34;--obs:#3a3a3a}
+    html,body{height:100%;margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,'Helvetica Neue',Arial}
+    .wrap{display:flex;align-items:center;justify-content:center;height:100%;background:linear-gradient(#dfefff, var(--bg));}
+    .game{width:900px;max-width:95vw;height:300px;background:linear-gradient(#bfe6ff, #eaf6ff);border-radius:12px;box-shadow:0 8px 30px rgba(20,40,80,.12);position:relative;overflow:hidden}
+
+    .ground{position:absolute;left:0;right:0;bottom:0;height:56px;background:var(--ground);}
+    .ground::before{content:'';position:absolute;left:0;right:0;top:0;height:8px;background:linear-gradient(90deg,rgba(255,255,255,.06),rgba(0,0,0,.06));}
+
+    .hud{position:absolute;left:16px;top:12px;color:#073b59;font-weight:700;text-shadow:0 1px 0 rgba(255,255,255,.6)}
+    .hint{position:absolute;right:14px;top:12px;color:#0b3a57;font-size:13px;opacity:.85}
+
+    .horse{position:absolute;width:64px;height:44px;left:80px;bottom:56px;transform-origin:center bottom}
+    .horse .body{position:absolute;left:0;bottom:8px;width:48px;height:28px;border-radius:6px;background:var(--horse);}
+    .horse .head{position:absolute;left:36px;bottom:22px;width:24px;height:16px;border-radius:4px;background:var(--horse);transform:rotate(-10deg)}
+    .horse .leg{position:absolute;width:6px;height:18px;background:#402613;border-radius:3px;bottom:0}
+    .horse .leg.l1{left:6px}
+    .horse .leg.l2{left:22px}
+    .horse .leg.l3{left:38px}
+    .horse .tail{position:absolute;left:-6px;bottom:18px;width:10px;height:6px;background:#402613;border-radius:6px;transform:rotate(-20deg)}
+
+    .obs{position:absolute;bottom:56px;width:28px;height:44px;background:var(--obs);right:-40px;border-radius:4px}
+
+    .overlay{position:absolute;inset:0;touch-action:manipulation}
+    .footer{position:absolute;left:0;right:0;bottom:8px;text-align:center;font-size:12px;color:rgba(0,0,0,.45)}
+
+    .centerMsg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(255,255,255,.9);padding:16px 20px;border-radius:10px;box-shadow:0 6px 18px rgba(30,50,80,.08);text-align:center}
+    button{background:#0b6edc;color:#fff;border:none;padding:8px 12px;border-radius:8px;font-weight:700;cursor:pointer}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="game" id="game">
+      <div class="hud">Score: <span id="score">0</span></div>
+      <div class="hint">Tap / Click / Space to jump</div>
+
+      <div class="horse" id="horse" aria-hidden>
+        <div class="body"></div>
+        <div class="head"></div>
+        <div class="tail"></div>
+        <div class="leg l1"></div>
+        <div class="leg l2"></div>
+        <div class="leg l3"></div>
+      </div>
+
+      <div class="ground"></div>
+
+      <div class="overlay" id="overlay"></div>
+
+      <div class="footer">Made with ❤️ — Horse Runner</div>
+    </div>
+  </div>
+
+  <script>
+    (()=> {
+      const game = document.getElementById('game');
+      const horseEl = document.getElementById('horse');
+      const overlay = document.getElementById('overlay');
+      const scoreEl = document.getElementById('score');
+
+      const GROUND_Y = 56;
+      let width = game.clientWidth;
+      let height = game.clientHeight;
+
+      const player = {x:80,y:0,w:64,h:44,vy:0,onGround:true};
+      const gravity = 1500;
+      const jumpSpeed = -580;
+
+      let obstacles = [];
+      let spawnTimer = 0;
+      let spawnInterval = 1400;
+      let speed = 320;
+
+      let lastTime = null;
+      let running = true;
+      let score = 0;
+
+      function reset(){
+        obstacles.forEach(o=>o.el.remove());
+        obstacles = [];
+        spawnTimer = 0; spawnInterval = 1400; speed = 320; score = 0; updateScore();
+        player.y = 0; player.vy = 0; player.onGround = true; horseEl.style.transform = 'translateY(0)';
+        running = true; lastTime = null; requestAnimationFrame(loop);
+      }
+
+      function updateScore(){ scoreEl.textContent = Math.floor(score); }
+
+      function createObstacle(){
+        const h = 34 + Math.random()*46;
+        const w = 18 + Math.random()*20;
+        const el = document.createElement('div');
+        el.className = 'obs';
+        el.style.width = w+'px';
+        el.style.height = h+'px';
+        el.style.right = '-40px';
+        game.appendChild(el);
+        obstacles.push({x: width + 40, w, h, el});
+      }
+
+      function loop(ts){
+        if(!running) return;
+        if(!lastTime) lastTime = ts; 
+        const dt = (ts - lastTime)/1000; 
+        lastTime = ts;
+
+        player.vy += gravity * dt;
+        player.y += player.vy * dt;
+        if(player.y > 0){ player.y = 0; player.vy = 0; player.onGround = true; }
+        else player.onGround = false;
+        horseEl.style.transform = `translateY(${ -player.y }px)`;
+
+        spawnTimer += dt*1000;
+        if(spawnTimer > spawnInterval){
+          spawnTimer = 0; createObstacle();
+          spawnInterval = Math.max(650, spawnInterval - 18);
+        }
+
+        for(let i=obstacles.length-1;i>=0;i--){
+          const o = obstacles[i];
+          o.x -= speed * dt;
+          if(o.x + o.w < -60){
+            o.el.remove(); obstacles.splice(i,1); score += 10; updateScore();
+          }
+          else o.el.style.right = ( (width - o.x) ) + 'px';
+        }
+
+        const px = player.x, py = GROUND_Y - player.h - player.y, pw = player.w, ph = player.h;
+        for(const o of obstacles){
+          const ox = o.x, oy = GROUND_Y - o.h, ow = o.w, oh = o.h;
+          if(px < ox + ow && px + pw > ox && py < oy + oh && py + ph > oy){
+            gameOver(); return;
+          }
+        }
+
+        speed += 6 * dt;
+        requestAnimationFrame(loop);
+      }
+
+      function gameOver(){
+        running = false;
+        const msg = document.createElement('div'); msg.className = 'centerMsg';
+        msg.innerHTML = `<div style="font-weight:800;font-size:18px;margin-bottom:8px">Game Over</div><div style="margin-bottom:12px">Score: ${Math.floor(score)}</div>`;
+        const btn = document.createElement('button'); btn.textContent = 'Play again'; btn.onclick = ()=>{ msg.remove(); reset(); };
+        msg.appendChild(btn);
+        game.appendChild(msg);
+      }
+
+      function jump(){ 
+        if(!running) return; 
+        if(player.onGround){ 
+          player.vy = jumpSpeed; 
+          player.onGround = false;
+          horseEl.animate([{transform: 'translateY(0)'},{transform:'translateY(-8px)'},{transform:'translateY(0)'}],{duration:220,iterations:1}); 
+        }
+      }
+
+      overlay.addEventListener('touchstart',(e)=>{ e.preventDefault(); jump(); });
+      overlay.addEventListener('mousedown',(e)=>{ e.preventDefault(); jump(); });
+      window.addEventListener('keydown',(e)=>{ if(e.code==='Space'){ e.preventDefault(); jump(); } });
+
+      new ResizeObserver(()=>{ width = game.clientWidth; height = game.clientHeight; }).observe(game);
+
+      reset();
+      window.HorseRunner = {reset};
+    })();
+  </script>
+</body>
+</html>
